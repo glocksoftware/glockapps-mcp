@@ -9,10 +9,12 @@ https://api.glockapps.com/mcp
 Two ways to authenticate, and the client decides which one you get:
 
 - **OAuth** — the client opens a GlockApps page, you paste your API key there once, and the client
-  is given a token scoped to this connector. Claude and ChatGPT do this.
+  is given a token scoped to this connector. Claude and ChatGPT do this. You can also opt in on
+  that page (`inbox_placement:send`) to allow sending tests through connected mailboxes.
 - **API key header** — the client sends your key on every request. For clients with no OAuth
-  support. Anything that can read the file it is configured from can read the key, so treat that
-  file the way you treat any other secret.
+  support. Static API key connections stay on the manual-send workflow and do not unlock
+  connected-mailbox tools. Anything that can read the file it is configured from can read the key,
+  so treat that file the way you treat any other secret.
 
 Your key is on [Account → API / MCP](https://app.glockapps.com/account/api). API access has to be
 enabled on your plan.
@@ -120,4 +122,4 @@ npx @modelcontextprotocol/inspector
 ```
 
 Connect it to the same URL with your API key as a bearer header, and the tool list should show
-fifteen tools.
+eighteen tools.

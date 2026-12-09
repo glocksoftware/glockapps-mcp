@@ -6,6 +6,17 @@ registry as `com.glockapps/mcp`.
 ## 1.1.0 — 2026-10-29
 
 ### Added
+- `list_mailboxes`, `list_letters` and `send_test` let OAuth connections with the opt-in
+  `inbox_placement:send` scope send an existing Manual Test through a connected mailbox (Gmail,
+  Microsoft, custom SMTP, Klaviyo, or HubSpot Marketing / Transactional Email) to GlockApps seed
+  addresses without spending another credit. Existing connections keep their previous permissions
+  unless reconnected with sending enabled; static API key connections stay on manual sending.
+- `diagnose` reports `SPF_MULTIPLE_RECORDS` with each SPF TXT record in `records`, and distinct
+  `SPF_LOOKUP_LIMIT_EXCEEDED` / `SPF_VOID_LOOKUP_LIMIT_EXCEEDED` issues with the observed
+  `count` (a lower bound such as at least 3 for void lookups) and `limit`. These issues include
+  the checked Return-Path `domain`.
+- `create_test` returns `CREATE_UNCERTAIN` (`retryable: false`) on ambiguous transport/5xx
+  failures so assistants check `list_tests` and `get_balance` before spending another credit.
 - `get_results`, `get_test_status` and `wait_for_test` return `trackedSeeds` and `seedCountNote`
   when `seedAccountsTotal` is higher than the number of seeds that report a placement. The
   difference is GlockApps monitoring addresses that receive the test but never report where it
