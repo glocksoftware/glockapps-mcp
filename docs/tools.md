@@ -1,15 +1,20 @@
 # Tools
 
-Fifteen tools. Everything marked **read** leaves your GlockApps account untouched; the two
-writes are called out below, and only `create_test` spends anything.
+Eighteen tools. Everything marked **read** leaves your GlockApps account untouched; only
+`create_test` spends a GlockApps credit. `list_mailboxes`, `list_letters` and `send_test`
+require an OAuth connection with the opt-in `inbox_placement:send` scope (not available with a
+static API key).
 
 | Tool | What it does | Access |
 | --- | --- | --- |
-| `list_projects` | The projects on this account, with the defaultProjectId every other tool needs. | read |
+| `list_projects` | The projects on this account, which every other tool needs a projectId from. | read |
 | `get_balance` | How many more tests this account can run: its GlockApps credit balance and the connector's own hourly and daily caps, combined into one number. | read |
 | `list_providers` | List the mailbox providers in a project's seed list (Gmail, Outlook, Yahoo, corporate Exchange and so on), with how many seed mailboxes each has. | read |
 | `list_folders` | List the folders a test can be filed into within a project. | read |
+| `list_mailboxes` | List connected sending accounts in a project, with IDs, names and provider types. | read (`send` scope) |
+| `list_letters` | List reusable saved emails in a project, with IDs, names and subjects. | read (`send` scope) |
 | `create_test` | Start an inbox placement test. | write |
+| `send_test` | Start sending an existing Manual Test through a connected mailbox to GlockApps seed addresses. | destructive (`send` scope) |
 | `get_test_status` | Cheap status check for one test: whether results have started arriving, placement so far, and a phase telling you what is happening. | read |
 | `wait_for_test` | Waits for a test to finish, up to about a minute per call, then returns done:true or done:false — false means it is worth calling again with the same arguments. | read |
 | `get_results` | Placement results for a test: overall inbox/spam/tab rates, a per-provider breakdown, spam-filter scores and authentication summary. | read |
@@ -21,8 +26,8 @@ writes are called out below, and only `create_test` spends anything.
 | `get_shared_link` | Get a shareable URL for the full interactive report. | read |
 | `delete_test` | Delete a test. | destructive |
 
-`create_test` costs **1 credit** per call. `delete_test` refunds it, but only while no
-result has arrived yet and the test did not fail.
+`create_test` costs **1 credit** per call. `send_test` does not spend another credit. GlockApps
+determines refund eligibility on `delete_test` from the test results and sending state.
 
 ---
 
@@ -30,7 +35,7 @@ result has arrived yet and the test did not fail.
 
 **Projects** · read · scope `inbox_placement:read`
 
-The projects on this account, with the defaultProjectId every other tool needs. Most accounts have one project and the GlockApps interface hides the selector, so the default is the answer unless the user names another.
+The projects on this account, which every other tool needs a projectId from. An account with one project gets a defaultProjectId; an account with several has no marked default, so the choice is the user's.
 
 No parameters.
 
@@ -50,7 +55,7 @@ List the mailbox providers in a project's seed list (Gmail, Outlook, Yahoo, corp
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `projectId` | `string` | yes | defaultProjectId from list_projects, unless the user named another project. |
+| `projectId` | `string` | yes | From list_projects: its defaultProjectId when the account has one project, otherwise the project the user chose. |
 | `detail` | `groups` \| `seeds` |  | 'groups' (default) for provider groups; 'seeds' to also list seed addresses. |
 
 ## `list_folders`
@@ -61,18 +66,42 @@ List the folders a test can be filed into within a project.
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `projectId` | `string` | yes | defaultProjectId from list_projects, unless the user named another project. |
+| `projectId` | `string` | yes | From list_projects: its defaultProjectId when the account has one project, otherwise the project the user chose. |
 | `folderType` | `manualTestFolder` \| `mailchimpTestFolder` |  | Folder kind. Defaults to manualTestFolder. |
+
+## `list_mailboxes`
+
+**Connected mailboxes** · read · scope `inbox_placement:send`
+
+List connected sending accounts in a project, with IDs, names and provider types. Requires an OAuth connection with sending enabled.
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `projectId` | `string` | yes | From list_projects: its defaultProjectId when the account has one project, otherwise the project the user chose. |
+| `page` | `number` |  | 1-based page number. Default 1. |
+| `limit` | `number` |  | Page size, up to 100. Default 25. |
+
+## `list_letters`
+
+**Saved emails for testing** · read · scope `inbox_placement:send`
+
+List reusable saved emails in a project, with IDs, names and subjects. Requires an OAuth connection with sending enabled.
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `projectId` | `string` | yes | From list_projects: its defaultProjectId when the account has one project, otherwise the project the user chose. |
+| `page` | `number` |  | 1-based page number. Default 1. |
+| `limit` | `number` |  | Page size, up to 100. Default 25. |
 
 ## `create_test`
 
 **Start an inbox placement test** · write · scope `inbox_placement:write`
 
-Start an inbox placement test. Costs 1 GlockApps credit. Returns the seed addresses and the marker; the campaign has to be sent to those addresses with the marker included, from outside this connector, or the test never finishes. Targets every provider group unless told otherwise.
+Start an inbox placement test. Costs 1 GlockApps credit. Returns the seed addresses and marker for a manual send, or a test ID for `send_test`. Targets every provider group unless told otherwise.
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `projectId` | `string` | yes | defaultProjectId from list_projects, unless the user named another project. |
+| `projectId` | `string` | yes | From list_projects: its defaultProjectId when the account has one project, otherwise the project the user chose. |
 | `providerGroupIds` | `string[]` |  | Provider groups to test. Defaults to every group in the project seed list. |
 | `seedAccountGroupIds` | `string[]` |  | Seed account groups to include, e.g. a region-specific basket. |
 | `seedAccountIds` | `string[]` |  | Individual seed account ids. |
@@ -133,6 +162,14 @@ Ranked list of what is hurting deliverability in a test, worst first, each with 
 | `maxIssues` | `number` |  | Ranked issues to return. Default 8, max 20. |
 | `includeDeprecated` | `boolean` |  | Include flags the backend has superseded. Default false. |
 
+Three SPF issues identify the checked Return-Path domain in `domain`.
+`SPF_MULTIPLE_RECORDS` includes one entry in `records` for each SPF TXT record the
+checker found. `SPF_LOOKUP_LIMIT_EXCEEDED` and `SPF_VOID_LOOKUP_LIMIT_EXCEEDED`
+include the observed `count` and the `limit`, for example 11 DNS terms with a limit
+of 10, or at least 3 empty DNS answers with a limit of 2. `diagnose` shows these
+details for any test whose report already contains the flag, including tests completed
+before this connector version. Older reports keep the findings recorded when they ran.
+
 ## `compare_tests`
 
 **Compare two tests** · read · scope `inbox_placement:read`
@@ -153,7 +190,7 @@ List recent tests in a project with their placement rates. Also the way to find 
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `projectId` | `string` | yes | defaultProjectId from list_projects, unless the user named another project. |
+| `projectId` | `string` | yes | From list_projects: its defaultProjectId when the account has one project, otherwise the project the user chose. |
 | `limit` | `number` |  | Rows per page, default 20, max 50. |
 | `page` | `number` |  | 1-based page number. |
 | `testType` | `ManualTest` \| `AutoTest` \| `IntegrationTest` |  | Filter by kind. Omit to list every test in the project. |
@@ -197,11 +234,24 @@ Get a shareable URL for the full interactive report. The cheapest way to give so
 | `projectId` | `string` | yes | Project id. |
 | `testId` | `string` | yes | Test id. |
 
+## `send_test`
+
+**Send a manual test** · destructive · scope `inbox_placement:send`
+
+Start sending an existing Manual Test through a connected mailbox to GlockApps seed addresses without spending another credit. Supports Gmail, Microsoft, custom SMTP, Klaviyo, and HubSpot Marketing or Transactional Email. Requires an OAuth connection with sending enabled and explicit user confirmation.
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `projectId` | `string` | yes | Project id. |
+| `testId` | `string` | yes | Test id from `create_test`. |
+| `sendingAccountId` | `string` | yes | Connected mailbox ID from `list_mailboxes`. |
+| `delivery` | `object` | yes | Provider-specific send options: `mailbox` (`letterId`, optional `sendInterval`), `klaviyo` (`sourceCampaignId`, optional `throttlePercentage`), `hubspotTransactionalEmail` (`sourceTransactionalEmailId`, optional `sendInterval`), or `hubspotMarketingEmail` (`sourceMarketingEmailId`, `allowSeedContactChanges: true`). |
+
 ## `delete_test`
 
 **Delete a test** · destructive · scope `inbox_placement:write`
 
-Delete a test. GlockApps refunds the credit only if no result has arrived yet and the test did not fail; the result says which case applies.
+Delete a test. GlockApps determines refund eligibility from the test results and sending state.
 
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |

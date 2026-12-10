@@ -62,20 +62,25 @@ Full per-client instructions: [`docs/connect.md`](docs/connect.md).
 
 ## How a test works
 
-The one thing to understand before you start: **this connector cannot send your email.** It gives
-you addresses to send to, and it reads what arrives.
+By default, the connector gives you seed addresses to send to from your own email platform, and
+reads what arrives. If you connect via OAuth and opt in to sending on the consent page, your
+assistant can also trigger a test send through a mailbox you already connected in GlockApps.
 
-1. `list_projects` — resolves the project everything else needs.
+1. `list_projects` — finds the project everything else needs. With one project on the account,
+   that is the one; with several, your assistant asks which to use.
 2. `create_test` — **costs 1 credit.** Returns the seed addresses and a marker.
-3. **You send.** Send the campaign you want to test, from the platform you are testing, to every
-   seed address, with the marker included — either the `X-API-Campaign-id` header or the
-   `id: ...` line in the body.
+3. **Send the test** — either:
+   - **Manually**, from your own sending platform, to every seed address with the marker included
+     (`X-API-Campaign-id` header or the `id: ...` line in the body), or
+   - **Through a connected mailbox** (OAuth with sending enabled): `list_mailboxes`,
+     `list_letters` (for Gmail, Microsoft or custom SMTP), then `send_test` after you confirm
+     the mailbox and email content. `send_test` does not spend another credit.
 4. `wait_for_test` — results are usually usable about 10 minutes after sending.
 5. `get_results`, then `diagnose` for what to fix, worst first.
 
-**A send without the marker never matches the test.** Nothing arrives, the test never finishes,
-and the credit is still spent. If that happens, ask your assistant to delete the test: the credit
-comes back while no result has arrived.
+**A manual send without the marker never matches the test.** Nothing arrives, the test never
+finishes, and the credit is still spent. GlockApps determines refund eligibility when a test is
+deleted with `delete_test` based on test results and sending state.
 
 Some providers accept mail slowly, so a test that has not "finished" after an hour is normal, not
 broken.
@@ -90,25 +95,34 @@ broken.
 
 ## Tools
 
-Fifteen tools, thirteen of them read-only. Full reference with parameters:
+Eighteen tools, fifteen of them read-only. Full reference with parameters:
 [`docs/tools.md`](docs/tools.md).
 
 | | |
 | --- | --- |
 | **Read** | `list_projects` `list_folders` `list_providers` `list_tests` `get_balance` `get_seed_list` `get_test_status` `wait_for_test` `get_results` `diagnose` `get_content_analysis` `compare_tests` `get_shared_link` |
+| **Read (opt-in send)** | `list_mailboxes` `list_letters` — require OAuth with `inbox_placement:send` |
 | **Write** | `create_test` — costs 1 credit |
-| **Destructive** | `delete_test` — removes the test and its results; refunds the credit only while no result has arrived |
+| **Destructive** | `send_test` — sends an existing test through a connected mailbox to GlockApps seed addresses (requires OAuth with `inbox_placement:send`); `delete_test` — removes the test and its results |
 
 ## Security
 
-- **Scopes.** `inbox_placement:read` and `inbox_placement:write`. The connector cannot see or
-  change your password, billing details or sending accounts.
-- **It never sends email.** Your campaign is sent by you, from your own platform.
+- **Scopes.** Default OAuth scopes are `inbox_placement:read` and `inbox_placement:write`. The
+  optional `inbox_placement:send` scope is opt-in via a checkbox on the OAuth consent page and
+  unlocks `list_mailboxes`, `list_letters` and `send_test`. Existing connections do not receive
+  sending access unless reconnected with that option selected.
+- **Sending is opt-in and seed-only.** Connected-mailbox sends only target GlockApps seed
+  addresses for an existing test, never arbitrary recipients, and require your confirmation.
+  HubSpot Marketing Email sends can change seed contacts and affect HubSpot billing. Static API
+  key connections stay on the manual-send workflow and cannot use connected-mailbox tools.
+- **Account boundaries.** The connector cannot see or change your password, GlockApps billing
+  details, or mailbox credentials.
 - **Your key is not shared with the AI provider.** In the OAuth flow it is exchanged on a
   GlockApps page for a token scoped to this connector; it stays on your GlockApps account.
 - **Regenerating your key does not break an OAuth connection.** The connector records which
-  account it is linked to, not the key, and picks up the current one on each call. It *does* end
-  any connection using the static-key method above.
+  account it is linked to, not the key, and picks up the current one on each call; a call made at
+  the moment of regeneration asks to be retried. It *does* end, within a minute, any connection
+  using the static-key method above.
 - **Rate limits.** Test creation is capped per hour and per day on top of your credit balance.
   `get_balance` reports the effective number.
 
@@ -123,8 +137,8 @@ the test to get the credit back, start a fresh one, and follow its sending instr
 **Some results missing after an hour** — usually fine; slower providers take hours. Nothing at all
 within ten minutes of sending means the marker was missing.
 
-**"Shareable report links are unavailable"** — not part of every subscription. Your assistant can
-still read per-mailbox results directly.
+**"Shareable report links are not available"** — not part of every subscription. Your assistant
+can still read per-mailbox results directly.
 
 **Connecting fails with "API key not recognised"** — copy it again from
 [Account → API / MCP](https://app.glockapps.com/account/api); API access has to be enabled on your
